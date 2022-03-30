@@ -7,7 +7,8 @@
 * Connection Time-out (seconds)\
 asdfasd
 * Maximum Concurrent Connections\
-asdasd
+[maxConnections] Maximum number of concurrent connections permitted by HTTP.sys. Connections that exceed this limit receive a "Service Unavaliable" response (by default, an HTTP 503 error).\
+asdsadasd
 
 
 # Application Pool settings
