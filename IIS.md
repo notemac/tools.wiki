@@ -2,8 +2,12 @@
 
 ## Advanced settings
 
-* qwe
-* asd
+### Limits
+
+* Connection Time-out (seconds)\
+asdfasd
+* Maximum Concurrent Connections\
+asdasd
 
 
 # Application Pool settings
