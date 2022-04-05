@@ -38,7 +38,7 @@ Maximum number of requests that HTTP.sys will queue for the application. When th
 
 * ```Shutdown Time Limit (seconds) [shutdownTimeLimit]```  
 Period of time (in seconds) a worker process is given to finish processing requests and shut down. If the worker process exceeds the shutdown time limit, it is terminated.  
-Если остановить ```Application Pool```, но оставить включенным Site, то процесс ```w3wp.exe``` ()
+Если остановить ```Application Pool```, но оставить включенным ```Site```, то процесс ```w3wp.exe (связанный с этим пулом)```, будет работать в течение ```Shutdown Time Limit``` и запустить пул заного в течение этого периода времени не получится.
 
 ---
 
