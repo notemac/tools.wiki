@@ -1,34 +1,50 @@
-# IIS and HttpClient
+# Important considerations
 
-* Если после выполнения запроса к IIS <u>не вызывается</u> ```HttpClient.Dispose()``` и клиентское приложение завершает работу, т.е. инициирует закрытие TCP-соединения, то сокеты на стороне клиента и IIS закрываются сразу же и освобождают ресурсы.
-* Если после выполнения запроса к IIS вызывается ```HttpClient.Dispose()```, т.е. клиентское приложение инициирует закрытие TCP-соединения, то сокет на стороне клиента переходит в статус TIME_WAIT и ресурсы освобождаются только через определенное время. На стороне же IIS сокет сразу закрывается и ресурсы освобождаются.
-* ```HttpClient``` наследуется от ```HttpMessageInvoker```, который, по умолчанию, инциализируется ```HttpMessageInvoker(new HttpClientHandler(), disposeHandler: true)```. ```HttpClientHandler``` содержит содержит поле ```private SocketsHttpHandler _underlyingHandler```. Свойство ```SocketsHttpHandler.PooledConnectionIdleTimeout``` определяет как долго соединение может быть неактивным и находиться в пуле (по умолчанию, 1 мин).  
-В IIS есть настройка ```IIS -> Advanced settings -> Limits -> Connection Time-out (seconds))``` (Period of time (in seconds) a connection can remain inactive before being disconnected).  
-Если ```Connection Time-out``` > ```SocketsHttpHandler.PooledConnectionIdleTimeout```, то если после выполнения запроса к IIS <u>не вызывается</u> ```HttpClient.Dispose()``` и клиентское приложение продолжает работу, то TCP-соединения остается открытым в течение ```Connection Time-out```. По истечении данного периода времени IIS инициирует закрытие соединения, сокеты на стороне клиента и IIS закрываются и ресурсы освобождаются.  
-Если же ```Connection Time-out``` < ```SocketsHttpHandler.PooledConnectionIdleTimeout```, то если после выполнения запроса к IIS <u>не вызывается</u> ```HttpClient.Dispose()``` и клиентское приложение продолжает работу, то TCP-соединения остается открытым в течение ```SocketsHttpHandler.PooledConnectionIdleTimeout```. По истечении данного периода времени клиент инициирует закрытие соединения, сокет на стороне клиента переходит в статус TIME_WAIT и ресурсы освобождаются только через определенное время. На стороне же IIS сокет сразу закрывается и ресурсы освобождаются.  
+* [IIS Thread Pool](https://www.leansentry.com/guide/iis-aspnet-hangs/iis-thread-pool) != CLR Thread Pool
+* Процесс может иметь только один пул потоков. В конфигурационном файле можно установить минимальное кол-во потоков [MinThreads](https://docs.microsoft.com/en-us/dotnet/core/runtime-config/threading) для пула потоков при старте приложения. Во время выполнения программы необязательно, что все MinThreads будут созданы сразу, но если потребуется новый поток, то он будет создан **моментально**. При превышении порога MinThreads далее новые потоки будут создаваться с задержкой (500 ms), а если поток не используется определенное время, то он удаляется.
 
+---
 
-# Application Pool settings
-### H3
-#### H4
-##### H5
-###### H6
-asdasd
-asd
-sa
-d
-sa
-d
-as
-d
-sad
+# Sites -> Advanced settings
 
-asd
+## Limits
 
-asd
-s
-a
-da
-s
-da
-sd
+* ```Connection Time-out (seconds) [connectionTimeout]```  
+Period of time (in seconds) a connection can remain inactive before being disconnected.  
+Если в течение этого периода времени TCP-соединение неактивно, то IIS закрывает его.  
+**Default value**: 120
+* ```Maximum Concurrent Connections [maxConnections]```  
+Maximum number of concurrent connections permitted by HTTP.sys. Connections that exceed this limit receive a "Service Unavaliable" response (by default, an HTTP 503 error).  
+Определяет максимальное кол-во одновременных TCP-соединений.  
+**Default value**: 4294967295.  
+**Recommended value**: 1000-5000.
+
+---
+
+# Application Pools -> Advanced settings
+
+## General
+
+* ```Queue Length [queueLength]```  
+Maximum number of requests that HTTP.sys will queue for the application. When the queue is full, new requests receive a 503 "Service Unavalaible" response.  
+## Пример
+
+Настройки: ```maxConnections = 11```, ```queueLength = 10```.  
+Отправляем параллельно 12 запросов, которые должны выполняться в течение часа. Поскольку запросов 12 и ```maxConnections = 11```, то одновременно может быть установлено 11 TCP-соединений. Но ```queueLength = 10```, поэтому 2 запроса завершатся с кодом 503 (Service Unavalaible).  
+
+---
+
+## Process Model
+
+* ```Shutdown Time Limit (seconds) [shutdownTimeLimit]```  
+Period of time (in seconds) a worker process is given to finish processing requests and shut down. If the worker process exceeds the shutdown time limit, it is terminated.  
+Если остановить ```Application Pool```, но оставить включенным Site, то процесс ```w3wp.exe``` ()
+
+---
+
+## Links
+[IIS monitoring and optimization](https://www.leansentry.com/guide?preview=true)
+[IIS thread pool (Expert guide)](https://www.leansentry.com/guide/iis-aspnet-hangs/iis-thread-pool)  
+[Runtime configuration options for threading](https://docs.microsoft.com/en-us/dotnet/core/runtime-config/threading)  
+[IIS maximum number of connections and queue lengths](https://topic.alibabacloud.com/a/iis-maximum-number-of-connections-and-queue-lengths_8_8_31091278.html)
+[Modifying the Queue Length for Exchange App Pools in IIS](https://technet440.rssing.com/chan-6827930/article14521.html)
