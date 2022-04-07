@@ -34,8 +34,8 @@ Maximum number of concurrent connections permitted by HTTP.sys. Connections that
 
 * ```Queue Length [queueLength]```  
 Maximum number of requests that HTTP.sys will queue for the application. When the queue is full, new requests receive a 503 "Service Unavalaible" response.  
-## Пример
 
+**Пример**  
 Настройки: ```Maximum Concurrent Connections = 30```, ```Queue Length = 11```.  
 Отправляем параллельно 25 запросов, которые должны выполняться в течение часа.  
 В итоге: 4 запроса завершаются с кодом 503 (Service Unavalaible), 11 запросов находятся в очереди, и только 10 запросов обрабатываются параллельно. При этом TCP-соединения устанаваливаются для 21 (11 + 10) запроса.  
