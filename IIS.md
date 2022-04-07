@@ -2,7 +2,14 @@
 
 * [IIS Thread Pool](https://www.leansentry.com/guide/iis-aspnet-hangs/iis-thread-pool) != CLR Thread Pool
 * Процесс может иметь только один пул потоков. В конфигурационном файле можно установить минимальное кол-во потоков [MinThreads](https://docs.microsoft.com/en-us/dotnet/core/runtime-config/threading) для пула потоков при старте приложения. Во время выполнения программы необязательно, что все MinThreads будут созданы сразу, но если потребуется новый поток, то он будет создан **моментально**. При превышении порога MinThreads далее новые потоки будут создаваться с задержкой (500 ms), а если поток не используется определенное время, то он удаляется.
+* [Когда необходимо перезапускать приложение:](https://www.leansentry.com/guide/reset-restart-recycle-iis#iis-worker-process-has-high-cpu-usage)
 
+| Change  | How it’s applied |
+| ------------- | ------------- |
+| IIS website and application pool changes (applicationHost.config) | WAS and W3SVC automatically detect changes to website and application pool definitions, and reflect them into the Http.sys listener configuration on the fly.  |
+| Web.config (application level)  | IIS triggers a restart of the affected application.  |
+|[IIS registry keys](https://docs.microsoft.com/en-us/troubleshoot/developer/webapps/iis/general/use-registry-keys)|Changes are NOT detected automatically, must recycle affected application pool to pick up.|
+|...|...|
 ---
 
 # Sites -> Advanced settings
@@ -29,16 +36,44 @@ Maximum number of concurrent connections permitted by HTTP.sys. Connections that
 Maximum number of requests that HTTP.sys will queue for the application. When the queue is full, new requests receive a 503 "Service Unavalaible" response.  
 ## Пример
 
-Настройки: ```maxConnections = 11```, ```queueLength = 10```.  
-Отправляем параллельно 12 запросов, которые должны выполняться в течение часа. Поскольку запросов 12 и ```maxConnections = 11```, то одновременно может быть установлено 11 TCP-соединений. Но ```queueLength = 10```, поэтому 2 запроса завершатся с кодом 503 (Service Unavalaible).  
+Настройки: ```Maximum Concurrent Connections = 30```, ```Queue Length = 11```.  
+Отправляем параллельно 25 запросов, которые должны выполняться в течение часа.  
+В итоге: 4 запроса завершаются с кодом 503 (Service Unavalaible), 11 запросов находятся в очереди, и только 10 запросов обрабатываются параллельно. При этом TCP-соединения устанаваливаются для 21 (11 + 10) запроса.  
+По непонятной причине только 10 запросов обрабатываются параллельно, что, возможно, связано с [IIS Thread Pool](https://www.leansentry.com/guide/iis-aspnet-hangs/iis-thread-pool) или с количеством фиизческих ядер (6 штук).  
 
 ---
 
 ## Process Model
 
 * ```Shutdown Time Limit (seconds) [shutdownTimeLimit]```  
-Period of time (in seconds) a worker process is given to finish processing requests and shut down. If the worker process exceeds the shutdown time limit, it is terminated.  
-Если остановить ```Application Pool```, но оставить включенным ```Site```, то процесс ```w3wp.exe (связанный с этим пулом)```, будет работать в течение ```Shutdown Time Limit``` и запустить пул заного в течение этого периода времени не получится.
+  Period of time (in seconds) a worker process is given to finish processing requests and shut down. If the worker process exceeds the shutdown time limit, it is terminated.  
+  * Если остановить (**Stop**) ```Application Pool```, но оставить включенным ```Site```, то процесс ```w3wp.exe (связанный с этим пулом)``` продолжит выполняться до завершения всех HTTP-запросов, обрабатываемых в момент остановки пула, но не дольше чем ```Shutdown Time Limit```. Новые запросы будут отклоняться, а запустить пул заного в течение этого периода времени не получится.  
+  * Если перезапустить (**Recycle**) ```Application Pool```, но оставить включенным ```Site```, то процесс ```w3wp.exe (связанный с этим пулом)``` продолжит выполняться до завершения всех HTTP-запросов, обрабатываемых в момент остановки пула, но не дольше чем ```Shutdown Time Limit```. При этом сразу же параллельно будет создан новый процесс ```w3wp.exe (связанный с этим пулом)``` для обработки новых запросов.  
+  * Если остановить (**Stop**) ```Site```, но оставить включенным ```Application Pool```, то сразу же параллельно будет создан новый процесс ```w3wp.exe (связанный с этим пулом)```, а прежний процесс продолжит выполняться до завершения всех HTTP-запросов, обрабатываемых в момент остановки пула, но не дольше чем ```Shutdown Time Limit```.  
+
+  <u>Новый процесс ```w3wp.exe``` создается параллельно прежнему процессу, только если параметр пула ```Disable Overlapped Recycle = FALSE```.</u>
+
+## Rapid-Fail Protection
+
+* ```"Service Unavailable" Response Type [loadBalanaceCapabilities]```  
+If set to HttpLevel and the application pool is stopped, HTTP.sys will return an HTTP 503 error. If set to TcpLevel, HTPP.sys will reset the connection. This is useful if a load balancer recognizes one of the response types and subsequently redirects it.  
+Для ```"Service Unavailable" Response Type = HttpLevel``` в случае если ```Application Pool``` остановлен или превышено число одновременных подключений, то IIS вернет ошибку 503. На стороне IIS сокет перейдет в статус ```TIME_WAIT```, на стороне клиента эти же TCP-соединения сразу будут закрыты и ресурсы освобождены.  
+Для ```"Service Unavailable" Response Type = TcpLevel``` в случае если ```Application Pool``` остановлен или превышено число одновременных подключений, то IIS разорвет TCP-соединения. На стороне клиента и IIS сокеты закроются и ресурсы будут освобождены. На стороне клиента в случае использования ```async/await-запросов``` возникнет ```HtttpRequestException```, но иногда сервер может вернуть ошибку 500 (Internal Server Error).  
+**Recommended value**: HttpLevel.  
+
+## Recycle
+
+* ```Disable Overlapped Recycle [disallowOverlappingRotation]```  
+If true, the application pool recycle will happen such that the existing worker process exits before another worker process is created. Set to true if the worker process loads an application that does not support multiple instances.  
+Если ```False```, то, например, при перезапуске (**Recycle**) ```Application Pool``` или изменении его конфигурации, или при перезапуске (**Restart/Start/Stop**) ```Site``` или изменении его конфигурации, параллельно текущему процессу ```w3wp.exe``` сразу же будет создан новый. Прежний процесс продолжит выполняться до завершения всех HTTP-запросов, обрабатываемых в момент перезапуска, но не дольше чем ```Shutdown Time Limit```. Новые запросы будут отправляться свежему процессу ```w3wp.exe```.  
+Если ```True```, то новый процесс ```w3wp.exe``` будет создан только тогда, когда клиент отправит очередной запрос.  
+**Recommended value**: False.  
+* ```Disable Recycling for Configuration Changes [disallowRotationOnConfigurationChanges]```  
+If true, the application pool will not recycle when its configuration is changed.  
+Если ```Disable Recycling for Configuration Changes = TRUE```, то при изменении конфигурации ```Application Pool``` процесс ```w3wp.exe``` не будет перезапущен, но настройки будут применены.  
+Данный параметр не влияет на конфигурацию для ```Site```, т.е если изменить конфигурацию ```Site```, то новый процесс ```w3wp.exe``` **будет создан** параллельно текущему процессу.  
+<u>Новый процесс ```w3wp.exe``` создается параллельно c прежнему процессу, только если параметр пула ```Disable Overlapped Recycle = FALSE```.</u>  
+**Recommended value**: True.  
 
 ---
 
@@ -47,4 +82,6 @@ Period of time (in seconds) a worker process is given to finish processing reque
 [IIS thread pool (Expert guide)](https://www.leansentry.com/guide/iis-aspnet-hangs/iis-thread-pool)  
 [Runtime configuration options for threading](https://docs.microsoft.com/en-us/dotnet/core/runtime-config/threading)  
 [IIS maximum number of connections and queue lengths](https://topic.alibabacloud.com/a/iis-maximum-number-of-connections-and-queue-lengths_8_8_31091278.html)
-[Modifying the Queue Length for Exchange App Pools in IIS](https://technet440.rssing.com/chan-6827930/article14521.html)
+[Modifying the Queue Length for Exchange App Pools in IIS](https://technet440.rssing.com/chan-6827930/article14521.html)  
+[Getting Started with AppCmd.exe](https://docs.microsoft.com/en-us/iis/get-started/getting-started-with-iis/getting-started-with-appcmdexe)  
+[Introduction to ApplicationHost.config](https://docs.microsoft.com/en-us/iis/get-started/planning-your-iis-architecture/introduction-to-applicationhostconfig)
