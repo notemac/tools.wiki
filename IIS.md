@@ -12,10 +12,22 @@
 |...|...|
 
 ---
-![IIS 2022-04-08 174621](https://user-images.githubusercontent.com/43244677/162477154-bc9c360a-0b55-4121-82d7-d0cd1bc1ccfd.jpg)
-
 
 # Sites -> Advanced settings
+
+## General
+
+* ```Preload Enabled [preloadEnabled]```  
+If true, preload feature is enabled for the application.  
+Если ```True```, то при запуске ```Application Pool``` посылается фейковый запрос для инициализации веб-приложения.Изменить фейковый запрос можно как для всего пула, так и для конкретного приложения в пуле:  
+  * Перейти в Site -> Configuration Editor
+  * Section: system.webServer/applicationInitialization
+  * From: "AppName Web.config" (для конкретного приложения), "ApplicationHost.config \<location path='AppPoolName'/\>" (для всего пула)
+  * Раскрыть строку "(Collection)" и добавить "Item" в коллекцию, указав значения для "initializationPage".  
+![IIS 2022-04-08 174621](https://user-images.githubusercontent.com/43244677/162477154-bc9c360a-0b55-4121-82d7-d0cd1bc1ccfd.jpg)  
+
+  Дополнительно для IIS необходимо установить модуль ```ApplicationInitializationModule``` и параметр пула ```Start Mode = AlwaysRunning``` в разделе ```General```.  
+  **Recommended value**: True.
 
 ## Limits
 
@@ -95,15 +107,25 @@ If true, the application pool will not recycle when its configuration is changed
 
 ---
 
-## AppCmd.exe
+## [AppCmd.exe](https://docs.microsoft.com/en-us/iis/get-started/getting-started-with-iis/getting-started-with-appcmdexe)
 
 Check installed modules:  
+
 ```powershell
-Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+appcmd list config /section:globalModules
+```
 
-$AppPool = 'iis'
+---
 
-appcmd set apppool $AppPool -startMode:AlwaysRunning
+## IIS setup
+
+Run a powershell script as Administartor:
+
+```powershell
+# IIS features can be installed via "Turn Windows features on or off"
+dism /online /enable-feature /featurename:IIS-RequestMonitor # Turn Windows features on or off -> Internet Information Services -> World Wide Web Services -> Health and Diagnostics -> Request Monitor
+dism /online /enable-feature /featurename:IIS-ApplicationInit # Turn Windows features on or off -> Internet Information Services -> World Wide Web Services -> Application Development Features -> Application Initialization
+
 ```
 
 ---
@@ -115,4 +137,5 @@ appcmd set apppool $AppPool -startMode:AlwaysRunning
 [IIS maximum number of connections and queue lengths](https://topic.alibabacloud.com/a/iis-maximum-number-of-connections-and-queue-lengths_8_8_31091278.html)
 [Modifying the Queue Length for Exchange App Pools in IIS](https://technet440.rssing.com/chan-6827930/article14521.html)  
 [Getting Started with AppCmd.exe](https://docs.microsoft.com/en-us/iis/get-started/getting-started-with-iis/getting-started-with-appcmdexe)  
-[Introduction to ApplicationHost.config](https://docs.microsoft.com/en-us/iis/get-started/planning-your-iis-architecture/introduction-to-applicationhostconfig)
+[Introduction to ApplicationHost.config](https://docs.microsoft.com/en-us/iis/get-started/planning-your-iis-architecture/introduction-to-applicationhostconfig)  
+[Auto Application Inialization (Preload) on IIS](https://abhimantiwari.github.io/blog/Application-Initialization/)
