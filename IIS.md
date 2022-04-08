@@ -1,8 +1,8 @@
 # Important considerations
 
 * [IIS Thread Pool](https://www.leansentry.com/guide/iis-aspnet-hangs/iis-thread-pool) != CLR Thread Pool
-* Процесс может иметь только один пул потоков. В конфигурационном файле можно установить минимальное кол-во потоков [MinThreads](https://docs.microsoft.com/en-us/dotnet/core/runtime-config/threading) для пула потоков при старте приложения. Во время выполнения программы необязательно, что все MinThreads будут созданы сразу, но если потребуется новый поток, то он будет создан **моментально**. При превышении порога MinThreads далее новые потоки будут создаваться с задержкой (500 ms), а если поток не используется определенное время, то он удаляется.
-* [Когда необходимо перезапускать приложение:](https://www.leansentry.com/guide/reset-restart-recycle-iis#Make sure that IIS has picked up website, application pool, or configuration changes)
+* Процесс может иметь только один CLR Thread Pool. В конфигурационном файле можно установить минимальное кол-во потоков [MinThreads](https://docs.microsoft.com/en-us/dotnet/core/runtime-config/threading) для пула потоков при старте приложения. Во время выполнения программы необязательно, что все MinThreads будут созданы сразу, но если потребуется новый поток, то он будет создан **моментально**. При превышении порога MinThreads далее новые потоки будут создаваться с задержкой (500 ms), а если поток не используется определенное время, то он удаляется.
+* [How to correctly reset, restart, and recycle IIS websites:](https://www.leansentry.com/guide/reset-restart-recycle-iis)
 
 | Change  | How it’s applied |
 | ------------- | ------------- |
@@ -19,12 +19,13 @@
 
 * ```Preload Enabled [preloadEnabled]```  
 If true, preload feature is enabled for the application.  
-Если ```True```, то при запуске ```Application Pool``` посылается фейковый запрос для инициализации веб-приложения.Изменить фейковый запрос можно как для всего пула, так и для конкретного приложения в пуле:  
+Если ```True```, то при запуске ```Application Pool``` посылается фейковый запрос для инициализации веб-приложения. Изменить фейковый запрос можно как для всего пула, так и для конкретного приложения в пуле:  
   * Перейти в Site -> Configuration Editor
   * Section: system.webServer/applicationInitialization
   * From: "AppName Web.config" (для конкретного приложения), "ApplicationHost.config \<location path='AppPoolName'/\>" (для всего пула)
   * Раскрыть строку "(Collection)" и добавить "Item" в коллекцию, указав значения для "initializationPage".  
-![IIS 2022-04-08 174621](https://user-images.githubusercontent.com/43244677/162477154-bc9c360a-0b55-4121-82d7-d0cd1bc1ccfd.jpg)  
+![IIS 2022-04-08 174621](https://user-images.githubusercontent.com/43244677/162482491-2469c9f8-625e-4d31-ba0e-2bb0c9c0963c.png)  
+  * В строке "doAppInitAfterRestart" установить "True".
 
   Дополнительно для IIS необходимо установить модуль ```ApplicationInitializationModule``` и параметр пула ```Start Mode = AlwaysRunning``` в разделе ```General```.  
   **Recommended value**: True.
@@ -138,4 +139,7 @@ dism /online /enable-feature /featurename:IIS-ApplicationInit # Turn Windows fea
 [Modifying the Queue Length for Exchange App Pools in IIS](https://technet440.rssing.com/chan-6827930/article14521.html)  
 [Getting Started with AppCmd.exe](https://docs.microsoft.com/en-us/iis/get-started/getting-started-with-iis/getting-started-with-appcmdexe)  
 [Introduction to ApplicationHost.config](https://docs.microsoft.com/en-us/iis/get-started/planning-your-iis-architecture/introduction-to-applicationhostconfig)  
-[Auto Application Inialization (Preload) on IIS](https://abhimantiwari.github.io/blog/Application-Initialization/)
+[Auto Application Inialization (Preload) on IIS](https://abhimantiwari.github.io/blog/Application-Initialization/)  
+[Application Initialization <applicationInitialization>](https://docs.microsoft.com/en-us/iis/configuration/system.webserver/applicationinitialization/)
+[IIS 8.0 Application Initialization](https://docs.microsoft.com/en-us/iis/get-started/whats-new-in-iis-8/iis-80-application-initialization)  
+[IHostedService StopAsync and OnStopping/OnStopped events not called with IIS preload enabled](https://github.com/dotnet/aspnetcore/issues/28089)  
