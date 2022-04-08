@@ -2,7 +2,7 @@
 
 * [IIS Thread Pool](https://www.leansentry.com/guide/iis-aspnet-hangs/iis-thread-pool) != CLR Thread Pool
 * Процесс может иметь только один пул потоков. В конфигурационном файле можно установить минимальное кол-во потоков [MinThreads](https://docs.microsoft.com/en-us/dotnet/core/runtime-config/threading) для пула потоков при старте приложения. Во время выполнения программы необязательно, что все MinThreads будут созданы сразу, но если потребуется новый поток, то он будет создан **моментально**. При превышении порога MinThreads далее новые потоки будут создаваться с задержкой (500 ms), а если поток не используется определенное время, то он удаляется.
-* [Когда необходимо перезапускать приложение:](https://www.leansentry.com/guide/reset-restart-recycle-iis#iis-worker-process-has-high-cpu-usage)
+* [Когда необходимо перезапускать приложение:](https://www.leansentry.com/guide/reset-restart-recycle-iis#Make sure that IIS has picked up website, application pool, or configuration changes)
 
 | Change  | How it’s applied |
 | ------------- | ------------- |
