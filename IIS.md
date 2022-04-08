@@ -10,6 +10,7 @@
 | Web.config (application level)  | IIS triggers a restart of the affected application.  |
 |[IIS registry keys](https://docs.microsoft.com/en-us/troubleshoot/developer/webapps/iis/general/use-registry-keys)|Changes are NOT detected automatically, must recycle affected application pool to pick up.|
 |...|...|
+
 ---
 
 # Sites -> Advanced settings
@@ -34,6 +35,20 @@ Maximum number of concurrent connections permitted by HTTP.sys. Connections that
 
 * ```Queue Length [queueLength]```  
 Maximum number of requests that HTTP.sys will queue for the application. When the queue is full, new requests receive a 503 "Service Unavalaible" response.  
+* ```Start Mode [startMode]```  
+Configures application pool to run in On Demand Mode or Always Running Mode.  
+
+| AppPool state  | Site state | Action on AppPool | Result |
+| ------------- | ------------- | ------------- | ------------- |
+|❌|❌|Start|-|
+|✔️|❌|Stop/Recycle|-|
+|✔️|❌|Stop/Recycle|-|
+
+
+Если ```Start Mode = OnDemand```, то при запуске```Application Pool```, который был остановлен, новый процес ```w3wp.exe``` будет создан только после первого запроса к веб-приложению.  
+Если ```Start Mode = AlwaysRunning```, то при запуске```Application Pool```, который был остановлен, новый процес ```w3wp.exe``` будет создан сразу же, даже если еще не было запросов от клиента, но веб-приложение будет запущено только после первого запроса.  
+**Recommended value**: AlwaysRunning.  
+**PowerShell**: ```appcmd set apppool $AppPool -startMode:AlwaysRunning```
 
 **Пример**  
 Настройки: ```Maximum Concurrent Connections = 30```, ```Queue Length = 11```.  
@@ -51,7 +66,8 @@ Maximum number of requests that HTTP.sys will queue for the application. When th
   * Если перезапустить (**Recycle**) ```Application Pool```, но оставить включенным ```Site```, то процесс ```w3wp.exe (связанный с этим пулом)``` продолжит выполняться до завершения всех HTTP-запросов, обрабатываемых в момент остановки пула, но не дольше чем ```Shutdown Time Limit```. При этом сразу же параллельно будет создан новый процесс ```w3wp.exe (связанный с этим пулом)``` для обработки новых запросов.  
   * Если остановить (**Stop**) ```Site```, но оставить включенным ```Application Pool```, то сразу же параллельно будет создан новый процесс ```w3wp.exe (связанный с этим пулом)```, а прежний процесс продолжит выполняться до завершения всех HTTP-запросов, обрабатываемых в момент остановки пула, но не дольше чем ```Shutdown Time Limit```.  
 
-  <u>Новый процесс ```w3wp.exe``` создается параллельно прежнему процессу, только если параметр пула ```Disable Overlapped Recycle = FALSE```.</u>
+  <u>Новый процесс ```w3wp.exe``` создается параллельно прежнему процессу, только если параметр пула ```Disable Overlapped Recycle = FALSE```.</u>  
+**Recommended value**: 2 * Average Request Processing Time (seconds).  
 
 ## Rapid-Fail Protection
 
@@ -59,7 +75,7 @@ Maximum number of requests that HTTP.sys will queue for the application. When th
 If set to HttpLevel and the application pool is stopped, HTTP.sys will return an HTTP 503 error. If set to TcpLevel, HTPP.sys will reset the connection. This is useful if a load balancer recognizes one of the response types and subsequently redirects it.  
 Для ```"Service Unavailable" Response Type = HttpLevel``` в случае если ```Application Pool``` остановлен или превышено число одновременных подключений, то IIS вернет ошибку 503. На стороне IIS сокет перейдет в статус ```TIME_WAIT```, на стороне клиента эти же TCP-соединения сразу будут закрыты и ресурсы освобождены.  
 Для ```"Service Unavailable" Response Type = TcpLevel``` в случае если ```Application Pool``` остановлен или превышено число одновременных подключений, то IIS разорвет TCP-соединения. На стороне клиента и IIS сокеты закроются и ресурсы будут освобождены. На стороне клиента в случае использования ```async/await-запросов``` возникнет ```HtttpRequestException```, но иногда сервер может вернуть ошибку 500 (Internal Server Error).  
-**Recommended value**: HttpLevel.  
+**Recommended value**: TcpLevel, чтобы сокет не переходил в статус ```TIME_WAIT``` на стороне IIS и ресурсы освобождались сразу. Клиенту станет сложнее распознавать ошибку 503 (Service Unavailable), но такая ситуация может возникнуть, только если при настройке IIS не будет правильно учтена нагрузка на сервис.  
 
 ## Recycle
 
@@ -74,6 +90,19 @@ If true, the application pool will not recycle when its configuration is changed
 Данный параметр не влияет на конфигурацию для ```Site```, т.е если изменить конфигурацию ```Site```, то новый процесс ```w3wp.exe``` **будет создан** параллельно текущему процессу.  
 <u>Новый процесс ```w3wp.exe``` создается параллельно c прежнему процессу, только если параметр пула ```Disable Overlapped Recycle = FALSE```.</u>  
 **Recommended value**: True.  
+
+---
+
+## AppCmd.exe
+
+Check installed modules:  
+```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+
+$AppPool = 'iis'
+
+appcmd set apppool $AppPool -startMode:AlwaysRunning
+```
 
 ---
 
