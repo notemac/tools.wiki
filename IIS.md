@@ -253,7 +253,7 @@ appcmd start apppool $AppPool
 
 ---
 
-## Links
+# Links
 [IIS monitoring and optimization](https://www.leansentry.com/guide?preview=true)
 [IIS thread pool (Expert guide)](https://www.leansentry.com/guide/iis-aspnet-hangs/iis-thread-pool)  
 [Runtime configuration options for threading](https://docs.microsoft.com/en-us/dotnet/core/runtime-config/threading)  
