@@ -35,6 +35,8 @@ If true, preload feature is enabled for the application.
   appcmd set app $Site /preloadEnabled:true
   ```
 
+---
+
 ## Limits
 
 * ```Connection Time-out (seconds) [connectionTimeout]```  
@@ -114,6 +116,8 @@ $AppPool = 'app1'
 appcmd set apppool $AppPool /processModel.shutdownTimeLimit:00:00:30
 ```
 
+---
+
 ## Rapid-Fail Protection
 
 * ```"Service Unavailable" Response Type [loadBalanaceCapabilities]```  
@@ -129,6 +133,8 @@ appcmd set apppool $AppPool /failure.loadBalancerCapabilities:HttpLevel
 * ```Enabled [rapidFailProtection]```  
 If true, the application pool is shut down if there are a specified number of worker process crashes (Maximum Failures) within a specified time period (Failure Interval). By default, an application pool is shut down if there are 5 crashes within a 5 minute interval.  
 **Recommended value**: True.
+
+---
 
 ## Recycle
 
@@ -175,7 +181,8 @@ appcmd set apppool $AppPool /?
 
 ## IIS setup
 
-### Example of IIS setup for XDB service.  
+### Example of IIS setup  
+
 Run a powershell script as Administartor:
 
 ```powershell
@@ -183,9 +190,9 @@ Run a powershell script as Administartor:
 dism /online /enable-feature /featurename:IIS-RequestMonitor # Turn Windows features on or off -> Internet Information Services -> World Wide Web Services -> Health and Diagnostics -> Request Monitor
 dism /online /enable-feature /featurename:IIS-ApplicationInit # Turn Windows features on or off -> Internet Information Services -> World Wide Web Services -> Application Development Features -> Application Initialization
 
-$Site = 'xdb' # Site
-$Site_ = 'xdb/' # A slash required for some commands at the end of site name
-$AppPool = 'xdb' # Application pool
+$Site = 'app1' # Site
+$Site_ = 'app1/' # A slash required for some commands at the end of site name
+$AppPool = 'app1' # Application pool
 
 # *** STOP APPLICATION POOL AND SITE ***
 appcmd stop site $Site
@@ -224,6 +231,30 @@ appcmd start apppool $AppPool
 
 ---
 
+# IIS and HttpClient
+
+**Remarks**:  
+  * Так как в реализации TCP-протокола используются таймеры, то таймауты, упомянутые ниже по тексту, могут быть немного отличаться, чем фактически задаваемые значения в коде.
+  * Статусы сокетов можно отследить через утилиты [TCPview](https://docs.microsoft.com/en-us/sysinternals/downloads/tcpview) и [netstat](https://docs.microsoft.com/en-us/windows-server/administration/windows-commands/netstat): ```netstat -nob | select-string -pattern "8080"```.  
+
+## IIS and HttpClient
+
+1) Если после выполнения запроса к IIS клиент вызывает ```HttpClient.Dispose()``` (таким образом клиент явно инициирует закрытие TCP-соединения) и клиентское приложение продолжает работать или завершается, то сокет на стороне клиента переходит в статус TIME_WAIT и ресурсы освобождаются только через TcpTimedWaitDelay. На стороне же IIS сокет сразу закрывается и ресурсы освобождаются.
+2) Если после выполнения запроса к IIS <u>не вызывается</u> ```HttpClient.Dispose()``` и клиентское приложение завершает работу, т.е. инициирует закрытие TCP-соединения, то сокеты на стороне клиента и IIS закрываются сразу же и освобождают ресурсы.
+3) ```HttpClient``` наследуется от ```HttpMessageInvoker```, который, по умолчанию, инциализируется ```HttpMessageInvoker(new HttpClientHandler(), disposeHandler: true)```. ```HttpClientHandler``` содержит поле ```private SocketsHttpHandler _underlyingHandler```. Свойство ```SocketsHttpHandler.PooledConnectionIdleTimeout``` определяет как долго соединение может быть неактивным и находиться в пуле (по умолчанию, 1 мин).  
+В IIS есть настройка ```IIS -> Advanced settings -> Limits -> Connection Time-out (seconds))``` (Period of time (in seconds) a connection can remain inactive before being disconnected).  
+
+* Если ```Connection Time-out``` < ```SocketsHttpHandler.PooledConnectionIdleTimeout```, то если после выполнения запроса к IIS <u>не вызывается</u> ```HttpClient.Dispose()``` и клиентское приложение продолжает работу, то TCP-соединения остается открытым в течение ```Connection Time-out```. По истечении данного периода времени IIS инициирует закрытие соединения, сокеты на стороне клиента и IIS закрываются и ресурсы освобождаются.  
+* Если же ```Connection Time-out``` > ```SocketsHttpHandler.PooledConnectionIdleTimeout```, то если после выполнения запроса к IIS <u>не вызывается</u> ```HttpClient.Dispose()``` и клиентское приложение продолжает работать, то клиент инициирует закрытие TCP-соединения через период времени равный ```SocketsHttpHandler.PooledConnectionIdleTimeout```. Сокет на стороне клиента переходит в статус TIME_WAIT и ресурсы освобождаются только через TcpTimedWaitDelay. На стороне же IIS сокет сразу закрывается и ресурсы освобождаются.
+
+4) Если запрос к IIS не успел выполниться за ```HttpClient.Timeout```, то возникает исключение ```TaskCanceledException``` и клиентом инициируется закрытие TCP-соединения, на клиенте сокет переходит в статус FIN_WAIT_2, на стороне IIS - в CLOSE_WAIT, оба сокета сразу же закрываются. По непонятной причине параметры TcpTimedWaitDelay и TcpFinWait2Delay, задаваемые в реестре, не учитываются.  
+
+5) В IIS есть настройка ```IIS -> Advanced settings -> Limits -> Maximum Concurrent Connections``` (Maximum number of concurrent connections permitted by HTTP.sys. Connections that exceed this limit receive a "Service Unavaliable" response (by default, an HTTP 503 error)).  
+Например, если выставить ```Maximum Concurrent Connections = 1``` и послать к IIS одновременно два запроса, то один из них завершится с кодом ответа 503. Для этого запроса IIS инициирует сразу же закрытие TCP-соединения и сокет переходит в статус TIME_WAIT и ресурсы освобождаются только через определенное время. На стороне клиента сокет закрывается сразу же и ресурсы освобождаются.  
+Когда второй запрос завершится, то поведение будет как пункте 3.
+
+---
+
 ## Links
 [IIS monitoring and optimization](https://www.leansentry.com/guide?preview=true)
 [IIS thread pool (Expert guide)](https://www.leansentry.com/guide/iis-aspnet-hangs/iis-thread-pool)  
@@ -242,9 +273,3 @@ appcmd start apppool $AppPool
 [Application Pool Identities](https://docs.microsoft.com/en-us/iis/manage/configuring-security/application-pool-identities)  
 [New in IIS 7 - App Pool Isolation](http://adopenstatic.com/cs/blogs/ken/archive/2008/01/29/15759.aspx)  
 [HTTP response 503 Service Unavailable from IIS: one common generic cause](https://thewindowsupdate.com/2020/09/28/http-response-503-service-unavailable-from-iis-one-common-generic-cause/)  
-
-| AppPool state  | Site state | Action on AppPool | Result |
-| ------------- | ------------- | ------------- | ------------- |
-|❌|❌|Start|-|
-|✔️|❌|Stop/Recycle|-|
-|✔️|❌|Stop/Recycle|-|
