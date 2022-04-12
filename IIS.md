@@ -179,9 +179,7 @@ appcmd set apppool $AppPool /?
 
 ---
 
-## IIS setup
-
-### Example of IIS setup  
+## Example of IIS setup  
 
 Run a powershell script as Administartor:
 
